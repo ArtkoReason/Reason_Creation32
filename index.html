@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Создание Разума</title>
+<style>
+body {
+    margin: 0;
+    background: #000;
+    color: #fff;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-bottom: 120px;
+}
+
+/* Окно локации */
+#location {
+    margin-top: 20px;
+    width: 95vw;            
+    max-width: 360px;       
+    height: 50vh;           
+    border-radius: 14px;
+    position: relative;
+    overflow: hidden;
+    background: #000;       
+}
+
+/* Фоновая картинка */
+#location-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;      
+    z-index: 0;             
+}
+
+/* Логи внутри локации */
+#logs {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 32%;
+    margin-right: 6px;
+    background: rgba(0,0,0,0.65);
+    border-radius: 4px;
+    padding: 6px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    color: #bbb;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column-reverse; 
+    z-index: 1; 
+}
+
+.log-entry {
+    background: rgba(30,30,30,0.8);
+    margin-top: 4px;
+    margin-bottom: 4px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    word-wrap: break-word;
+    font-size: 10px;
+}
+
+/* Панель управления */
+#controls {
+    margin-top: 10px;
+    width: 64px;
+    height: 64px;
+    position: relative;
+}
+
+.control {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: #141414;
+    border: 1px solid #444;
+    position: absolute;
+    cursor: pointer;
+    color: #fff;
+}
+
+#up { top: 0; left: 21px; }
+#down { bottom: 0; left: 21px; }
+#left { top: 21px; left: 0; }
+#right { top: 21px; right: 0; }
+
+/* Список мобов */
+#mobs {
+    width: 95vw;
+    max-width: 360px;
+    margin-top: 14px;
+}
+
+.mob {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #141414;
+    padding: 4px 6px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    transition: opacity .6s, transform .6s;
+    font-size: 14px;
+}
+
+.mob.dead {
+    opacity: 0.4;
+    transform: scale(0.95);
+}
+
+.mob-icon {
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    font-size: 18px;
+    overflow: hidden;
+}
+
+.mob-name {
+    flex: 1;
+    margin-left: 6px;
+    padding: 2px 4px;
+    background: #1a1a1a;
+    border-radius: 4px;
+    text-align: center;
+    font-size: 11px;
+}
+
+.attack {
+    cursor: pointer;
+    font-size: 16px;
+    margin-left: 4px;
+}
+
+/* Панель очков */
+#panel {
+    width: 95vw;
+    max-width: 360px;
+    margin-top: 8px;
+    display: flex;
+    justify-content: space-between;
+}
+</style>
+</head>
+<body>
+
+<div id="location">
+    <div id="logs"></div>
+    <img id="location-bg" src="meteor.png" alt="Локация">
+</div>
+
+<div id="controls">
+    <button class="control" id="up" onclick="move(1)">▲</button>
+    <button class="control" id="down" onclick="move(-1)">▼</button>
+    <button class="control" id="left" onclick="move(-1)">◀</button>
+    <button class="control" id="right" onclick="move(1)">▶</button>
+</div>
+
+<div id="mobs"></div>
+
+<div id="panel">
+    <div>Очки: <span id="score">0</span></div>
+    <div>Урон: <span id="damage">1</span></div>
+    <div>HP: <span id="hp">20</span>/20</div>
+</div>
+
+<script>
+const player = {
+    hp: 20,
+    maxHp: 20,
+    damage: 1,
+    score: 0,
+    alive: true,
+    name: 'Игрок'
+};
+
+// Локации
+const locations = [
+{
+    bg: 'linear-gradient(#5a3a1a,#1b0e05)',
+    mobs: [
+        {name:'Планктон', icon:'<img src="plankton.png" width="24" height="24">', hp:15, maxHp:15, damage:1, reward:2, aggro:false, speed:1500, last:0}
+    ]
+},
+{
+    bg: 'linear-gradient(#003f5c,#001f33)',
+    mobs: [
+        {name:'Рыба', icon:'🐟', hp:20, maxHp:20, damage:1, reward:3, aggro:false, speed:1200, last:0},
+        {name:'Кальмар', icon:'🦑', hp:32, maxHp:32, damage:3, reward:5, aggro:false, speed:1800, last:0},
+        {name:'Акула', icon:'🦈', hp:60, maxHp:60, damage:5, reward:8, aggro:false, speed:3000, last:0}
+    ]
+}];
+
+let currentLocation = 0;
+
+function log(t) {
+    const l = document.getElementById('logs');
+    const div = document.createElement('div');
+    div.textContent = t;
+    div.classList.add('log-entry');
+    l.prepend(div);
+}
+
+function render() {
+    document.getElementById('location').style.background = locations[currentLocation].bg;
+    document.getElementById('score').textContent = player.score;
+    document.getElementById('damage').textContent = player.damage;
+    document.getElementById('hp').textContent = player.hp;
+
+    const mobsEl = document.getElementById('mobs');
+    mobsEl.innerHTML = '';
+
+    // Игрок
+    mobsEl.innerHTML += `
+    <div class="mob ${!player.alive?'dead':''}">
+        <div class="mob-icon"></div>
+        <div class="mob-name">${player.name} ${player.hp}/${player.maxHp}</div>
+        <div class="attack"></div>
+    </div>`;
+
+    // Мобы
+    locations[currentLocation].mobs.forEach((m, i) => {
+        mobsEl.innerHTML += `
+        <div class="mob ${m.hp<=0?'dead':''}">
+            <div class="mob-icon">${m.icon}</div>
+            <div class="mob-name">${m.name} ${m.hp}/${m.maxHp}</div>
+            <div class="attack" onclick="${m.hp>0 ? `attack(${i})` : ''}">
+                ${m.hp<=0?'💀':'🦠'}
+            </div>
+        </div>`;
+    });
+}
+
+function attack(i) {
+    if (!player.alive) return;
+    const mob = locations[currentLocation].mobs[i];
+    if (mob.hp <= 0) return;
+
+    mob.hp -= player.damage;
+    mob.aggro = true;
+    log(`🦠 Удар по ${mob.name}`);
+
+    if (mob.hp <= 0) {
+        mob.hp = 0;
+        player.score += mob.reward;
+        log(`💀 ${mob.name} убит`);
+
+        setTimeout(()=>{
+            mob.hp = mob.maxHp;
+            mob.aggro = false;
+            mob.last = 0;
+            log(`🔄 ${mob.name} возродился`);
+            render();
+        }, 4000);
+    }
+    render();
+}
+
+function mobsLogic() {
+    const now = Date.now();
+    locations[currentLocation].mobs.forEach(m => {
+        if (!m.aggro || m.hp <= 0 || !player.alive) return;
+        if (now - m.last >= m.speed) {
+            m.last = now;
+            player.hp -= m.damage;
+            log(`⚔️ ${m.name} бьёт (-${m.damage})`);
+            if (player.hp <= 0) {
+                player.hp = 0;
+                player.alive = false;
+                log('💀 Ты погиб');
+                setTimeout(respawnPlayer, 3000);
+            }
+            render();
+        }
+    });
+}
+
+function respawnPlayer() {
+    player.hp = player.maxHp;
+    player.alive = true;
+    locations[currentLocation].mobs.forEach(m => m.aggro = false);
+    log('✨ Ты возродился');
+    render();
+}
+
+function move(d) {
+    currentLocation = (currentLocation + d + locations.length) % locations.length;
+    log('📍 Новая локация');
+    render();
+}
+
+setInterval(() => {
+    if (player.alive && player.hp < player.maxHp) {
+        player.hp++;
+        render();
+    }
+}, 2000);
+
+setInterval(mobsLogic, 200);
+render();
+</script>
+</body>
+</html>
+
+
